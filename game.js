@@ -89,6 +89,15 @@
       { id: "left", x: 86, y: 155, w: 86, h: 290, pressure: 46, riseRate: 3.4 },
       { id: "right", x: LOGICAL_WIDTH - 172, y: 155, w: 86, h: 290, pressure: 52, riseRate: 4.1 },
     ],
+    blowout: {
+      active: false,
+      tankIndex: -1,
+      countdown: 0,
+      exploding: false,
+      explodeTimer: 0,
+      x: DIAL_CENTER_X,
+      y: DIAL_CENTER_Y,
+    },
     player: {
       x: DIAL_CENTER_X,
       y: DIAL_CENTER_Y + DIAL_RADIUS + 4,
@@ -208,6 +217,11 @@
     state.bridges = [];
     state.tanks[0].pressure = 46;
     state.tanks[1].pressure = 52;
+    state.blowout.active = false;
+    state.blowout.tankIndex = -1;
+    state.blowout.countdown = 0;
+    state.blowout.exploding = false;
+    state.blowout.explodeTimer = 0;
     state.blocks = [
       { id: 1, x: 140, y: 318, size: 32, polarity: 1 },
       { id: 2, x: 196, y: 318, size: 32, polarity: -1 },
@@ -595,18 +609,64 @@
     leftTank.pressure = Math.max(5, Math.min(100, leftTank.pressure));
     rightTank.pressure = Math.max(5, Math.min(100, rightTank.pressure));
 
-    // If either tank hits 100 BAR, trigger a seal rupture warning & rebound
-    if ((leftTank.pressure >= 100 || rightTank.pressure >= 100) && state.invulnTimer <= 0) {
-      state.seals -= 1;
-      state.combo = 1;
-      state.comboCharge = 0;
-      state.invulnTimer = 1.4;
-      state.shake = 12;
-      playTone(110, "sawtooth", 0.35, 0.12);
-      if (leftTank.pressure >= 100) leftTank.pressure = 68;
-      if (rightTank.pressure >= 100) rightTank.pressure = 68;
-      if (state.seals <= 0) {
+    // Pressure blowout countdown system
+    const b = state.blowout;
+    if (b.exploding) {
+      b.explodeTimer -= dt;
+      state.shake = Math.max(state.shake, 16);
+      if (b.explodeTimer <= 0) {
+        b.exploding = false;
         triggerGameOver();
+      }
+      return;
+    }
+
+    const maxIdx = leftTank.pressure >= rightTank.pressure ? 0 : 1;
+    const maxTank = state.tanks[maxIdx];
+
+    if (!b.active && maxTank.pressure >= 96) {
+      b.active = true;
+      b.tankIndex = maxIdx;
+      b.countdown = 4.0;
+      b.x = maxTank.x + maxTank.w / 2;
+      b.y = maxTank.y + maxTank.h / 2;
+      playTone(180, "sawtooth", 0.25, 0.08);
+    }
+
+    if (b.active) {
+      const targetTank = state.tanks[b.tankIndex];
+      b.x = targetTank.x + targetTank.w / 2;
+      b.y = targetTank.y + targetTank.h / 2;
+      // Cancel warning if player successfully bleeds/equalizes the tank below 88%
+      if (targetTank.pressure < 88) {
+        b.active = false;
+        b.countdown = 0;
+        b.tankIndex = -1;
+      } else {
+        b.countdown -= dt;
+        state.shake = Math.max(state.shake, 4 + (4 - b.countdown) * 1.6);
+        if (b.countdown <= 0) {
+          // Trigger blowout explosion animation before Game Over
+          b.active = false;
+          b.exploding = true;
+          b.explodeTimer = 0.85;
+          state.shake = 22;
+          playTone(75, "sawtooth", 0.65, 0.16);
+          for (let k = 0; k < 28; k++) {
+            const ang = (Math.PI * 2 * k) / 28 + Math.random() * 0.2;
+            const spd = 110 + Math.random() * 240;
+            state.particles.push({
+              kind: "ember",
+              x: b.x,
+              y: b.y,
+              vx: Math.cos(ang) * spd,
+              vy: Math.sin(ang) * spd,
+              radius: 4 + Math.random() * 5,
+              life: 0,
+              maxLife: 0.7 + Math.random() * 0.4,
+            });
+          }
+        }
       }
     }
   }
@@ -1830,6 +1890,56 @@
     }
   }
 
+  function drawBlowoutFX() {
+    const b = state.blowout;
+    if (!b.active && !b.exploding) return;
+
+    ctx.save();
+    if (b.active && state.mode === "playing") {
+      // Pulsing crimson warning vignette
+      const pulse = 0.18 + Math.abs(Math.sin(state.elapsed * 10)) * 0.22;
+      ctx.fillStyle = `rgba(232, 48, 58, ${pulse})`;
+      ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+
+      // Warning ring around the critical tank
+      ctx.strokeStyle = `rgba(255, 82, 82, ${0.65 + pulse})`;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, 68 + Math.sin(state.elapsed * 16) * 8, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Prominent countdown banner
+      ctx.fillStyle = "rgba(18, 8, 10, 0.9)";
+      ctx.strokeStyle = "#ff4e42";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.roundRect(DIAL_CENTER_X - 155, 58, 310, 42, 12);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#ff857a";
+      ctx.font = "800 16px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(`⚠ BLOWOUT IN ${Math.max(0, b.countdown).toFixed(1)}s`, DIAL_CENTER_X, 79);
+    }
+
+    if (b.exploding) {
+      const progress = 1 - Math.max(0, b.explodeTimer / 0.85);
+      const r = 30 + progress * 290;
+      const alpha = Math.max(0, 1 - progress);
+      const expGrad = ctx.createRadialGradient(b.x, b.y, 10, b.x, b.y, r);
+      expGrad.addColorStop(0, `rgba(255, 245, 190, ${alpha})`);
+      expGrad.addColorStop(0.4, `rgba(255, 108, 34, ${alpha * 0.9})`);
+      expGrad.addColorStop(1, "rgba(180, 22, 16, 0)");
+      ctx.fillStyle = expGrad;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   function render() {
     ctx.save();
     if (state.shake > 0) {
@@ -1848,6 +1958,7 @@
     drawBlocks();
     drawPlayer();
     drawForegroundRocks();
+    drawBlowoutFX();
 
     if (state.invulnTimer > 0 && state.mode === "playing") {
       ctx.fillStyle = `rgba(232, 72, 85, ${Math.min(0.22, state.invulnTimer * 0.16)})`;
