@@ -75,6 +75,13 @@
       isEqualized: false,
       isDanger: false,
     },
+    blocks: [
+      { id: 1, x: 140, y: 318, size: 32, polarity: 1 },  // Positive (+) Red
+      { id: 2, x: 196, y: 318, size: 32, polarity: -1 }, // Negative (−) Blue
+      { id: 3, x: LOGICAL_WIDTH - 196, y: 318, size: 32, polarity: 1 },
+      { id: 4, x: LOGICAL_WIDTH - 140, y: 318, size: 32, polarity: -1 },
+    ],
+    carriedBlock: null,
     player: {
       x: DIAL_CENTER_X,
       y: DIAL_CENTER_Y + DIAL_RADIUS + 4,
@@ -190,6 +197,13 @@
     state.player.facing = 1;
     state.player.walkCycle = 0;
     state.player.moving = false;
+    state.carriedBlock = null;
+    state.blocks = [
+      { id: 1, x: 140, y: 318, size: 32, polarity: 1 },
+      { id: 2, x: 196, y: 318, size: 32, polarity: -1 },
+      { id: 3, x: LOGICAL_WIDTH - 196, y: 318, size: 32, polarity: 1 },
+      { id: 4, x: LOGICAL_WIDTH - 140, y: 318, size: 32, polarity: -1 },
+    ];
 
     showView("none");
     ui.statusText.textContent = "Calibrating";
@@ -379,6 +393,56 @@
     }
   }
 
+  function toggleCarryBlock() {
+    if (state.mode !== "playing") return;
+    if (state.carriedBlock) {
+      state.carriedBlock = null;
+      return;
+    }
+    const p = state.player;
+    let closest = null;
+    let closestDist = 56;
+    for (const b of state.blocks) {
+      const dist = Math.hypot(b.x - p.x, b.y - p.y);
+      if (dist < closestDist) {
+        closestDist = dist;
+        closest = b;
+      }
+    }
+    if (closest) {
+      state.carriedBlock = closest;
+    }
+  }
+
+  function updateBlocks(dt) {
+    const p = state.player;
+    if (state.carriedBlock) {
+      const b = state.carriedBlock;
+      const targetX = p.x + p.facing * 30;
+      const targetY = p.y - 4;
+      b.x += (targetX - b.x) * Math.min(1, dt * 16);
+      b.y += (targetY - b.y) * Math.min(1, dt * 16);
+      b.x = Math.max(40, Math.min(LOGICAL_WIDTH - 40, b.x));
+      b.y = Math.max(82, Math.min(LOGICAL_HEIGHT - 74, b.y));
+      return;
+    }
+
+    // Gentle push-on-contact so blocks can also be nudged into position
+    for (const b of state.blocks) {
+      const dx = b.x - p.x;
+      const dy = b.y - p.y;
+      const dist = Math.hypot(dx, dy);
+      const minDist = p.radius + b.size * 0.52;
+      if (dist > 0.001 && dist < minDist) {
+        const push = minDist - dist;
+        b.x += (dx / dist) * push * 0.9;
+        b.y += (dy / dist) * push * 0.9;
+        b.x = Math.max(40, Math.min(LOGICAL_WIDTH - 40, b.x));
+        b.y = Math.max(82, Math.min(LOGICAL_HEIGHT - 74, b.y));
+      }
+    }
+  }
+
   function updateGame(dt) {
     if (state.mode !== "playing") {
       if (state.mode === "title") {
@@ -397,6 +461,7 @@
 
     state.elapsed += dt;
     updatePlayer(dt);
+    updateBlocks(dt);
     updateManometer(dt);
     if (state.invulnTimer > 0) state.invulnTimer -= dt;
     if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 28);
@@ -1452,6 +1517,71 @@
     ctx.restore();
   }
 
+  function drawBlocks() {
+    const p = state.player;
+    for (const b of state.blocks) {
+      const isPos = b.polarity > 0;
+      const half = b.size / 2;
+      const carried = state.carriedBlock === b;
+      const near = !state.carriedBlock && Math.hypot(b.x - p.x, b.y - p.y) < 56;
+      const glow = isPos ? "rgba(255, 76, 86, 0.85)" : "rgba(64, 172, 255, 0.85)";
+      const border = isPos ? "#ff8a90" : "#80ccff";
+
+      ctx.save();
+      ctx.translate(b.x, b.y);
+
+      // Shadow
+      ctx.fillStyle = "rgba(0, 0, 0, 0.4)";
+      ctx.beginPath();
+      ctx.roundRect(-half + 3, -half + 5, b.size, b.size, 6);
+      ctx.fill();
+
+      // Glowing polarity block body
+      const grad = ctx.createLinearGradient(-half, -half, half, half);
+      if (isPos) {
+        grad.addColorStop(0, "#ff5b66");
+        grad.addColorStop(0.55, "#b81d2c");
+        grad.addColorStop(1, "#590e18");
+      } else {
+        grad.addColorStop(0, "#4ec5ff");
+        grad.addColorStop(0.55, "#1d6fb8");
+        grad.addColorStop(1, "#0d2b52");
+      }
+      ctx.shadowColor = glow;
+      ctx.shadowBlur = carried ? 22 : 14;
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.roundRect(-half, -half, b.size, b.size, 6);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+
+      ctx.strokeStyle = carried ? "#fff6d6" : border;
+      ctx.lineWidth = carried ? 2.5 : 1.8;
+      ctx.stroke();
+
+      // Polarity symbol (+ or −)
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "800 20px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(isPos ? "+" : "−", 0, 1);
+
+      // Small polarity label
+      ctx.font = "700 8px Segoe UI, system-ui, sans-serif";
+      ctx.fillStyle = "rgba(255, 255, 255, 0.9)";
+      ctx.fillText(isPos ? "POS" : "NEG", 0, -half - 7);
+
+      // Pickup hint when engineer is nearby
+      if (near && state.mode === "playing") {
+        ctx.fillStyle = "#f0ca82";
+        ctx.font = "700 9px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+        ctx.fillText("[F]", 0, half + 11);
+      }
+
+      ctx.restore();
+    }
+  }
+
   function render() {
     ctx.save();
     if (state.shake > 0) {
@@ -1466,6 +1596,7 @@
     drawDial();
     drawVitricManometer();
     drawSeals();
+    drawBlocks();
     drawPlayer();
     drawForegroundRocks();
 
@@ -1511,6 +1642,8 @@
       state.manometer.ventLeft = true;
     } else if (event.code === "KeyE") {
       state.manometer.ventRight = true;
+    } else if (event.code === "KeyF") {
+      toggleCarryBlock();
     } else if (event.code === "Space") {
       event.preventDefault();
       if (state.mode === "title" || state.mode === "gameover") {
