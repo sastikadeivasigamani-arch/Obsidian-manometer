@@ -488,7 +488,7 @@
         if (a.polarity !== b.polarity) {
           // Opposite polarity: form stable bridge when within range
           if (dist <= PAIR_DIST) {
-            newBridges.push({ a, b, dist });
+            newBridges.push({ a, b, dist, active: true });
             const key = `${a.id}-${b.id}`;
             if (!prevKeys.has(key)) {
               state.score += 35 * state.combo;
@@ -517,7 +517,47 @@
       }
     }
 
+    // Notify & spark when a previously stable bridge breaks
+    const newKeys = new Set(newBridges.map((br) => `${br.a.id}-${br.b.id}`));
+    for (const oldBr of state.bridges) {
+      const oldKey = `${oldBr.a.id}-${oldBr.b.id}`;
+      if (!newKeys.has(oldKey)) {
+        playTone(220, "triangle", 0.16, 0.06);
+        const mx = (oldBr.a.x + oldBr.b.x) / 2;
+        const my = (oldBr.a.y + oldBr.b.y) / 2;
+        for (let k = 0; k < 6; k++) {
+          state.particles.push({
+            kind: "ember",
+            x: mx,
+            y: my,
+            vx: (Math.random() - 0.5) * 140,
+            vy: (Math.random() - 0.5) * 140,
+            radius: 2.5 + Math.random() * 2,
+            life: 0,
+            maxLife: 0.4,
+          });
+        }
+      }
+    }
+
     state.bridges = newBridges;
+
+    // Detect if the player is currently crossing any stable bridge
+    const p = state.player;
+    p.onBridge = false;
+    for (const br of state.bridges) {
+      const abx = br.b.x - br.a.x;
+      const aby = br.b.y - br.a.y;
+      const lenSq = abx * abx + aby * aby;
+      if (lenSq < 1) continue;
+      const t = Math.max(0, Math.min(1, ((p.x - br.a.x) * abx + (p.y - br.a.y) * aby) / lenSq));
+      const cx = br.a.x + t * abx;
+      const cy = br.a.y + t * aby;
+      if (Math.hypot(p.x - cx, p.y - cy) < 22) {
+        p.onBridge = true;
+        break;
+      }
+    }
   }
 
   function updateGame(dt) {
@@ -1600,36 +1640,49 @@
       const { a, b } = br;
       const mx = (a.x + b.x) / 2;
       const my = (a.y + b.y) / 2;
+      const angle = Math.atan2(b.y - a.y, b.x - a.x);
+      const length = Math.hypot(b.x - a.x, b.y - a.y);
 
       ctx.save();
-      // Glowing stable bridge beam
-      ctx.strokeStyle = "rgba(57, 217, 138, 0.45)";
-      ctx.lineWidth = 10;
-      ctx.shadowColor = "rgba(57, 217, 138, 0.9)";
-      ctx.shadowBlur = 16;
-      ctx.beginPath();
-      ctx.moveTo(a.x, a.y);
-      ctx.lineTo(b.x, b.y);
-      ctx.stroke();
+      ctx.translate(mx, my);
+      ctx.rotate(angle);
 
-      // Core plasma filament
-      ctx.strokeStyle = "#e6fff3";
-      ctx.lineWidth = 2.5;
-      ctx.setLineDash([8, 6]);
-      ctx.lineDashOffset = -state.elapsed * 32;
-      ctx.beginPath();
-      ctx.moveTo(a.x, a.y);
-      ctx.lineTo(b.x, b.y);
-      ctx.stroke();
-      ctx.setLineDash([]);
+      // Walkable glowing bridge deck
+      ctx.shadowColor = "rgba(57, 217, 138, 0.85)";
+      ctx.shadowBlur = 16;
+      ctx.fillStyle = "rgba(24, 92, 68, 0.88)";
+      ctx.fillRect(-length / 2, -11, length, 22);
       ctx.shadowBlur = 0;
 
+      // Glowing energy side rails
+      ctx.strokeStyle = "#5ef0a8";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(-length / 2, -11);
+      ctx.lineTo(length / 2, -11);
+      ctx.moveTo(-length / 2, 11);
+      ctx.lineTo(length / 2, 11);
+      ctx.stroke();
+
+      // Animated deck chevrons
+      ctx.strokeStyle = "rgba(230, 255, 243, 0.55)";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([8, 10]);
+      ctx.lineDashOffset = -state.elapsed * 34;
+      ctx.beginPath();
+      ctx.moveTo(-length / 2 + 8, 0);
+      ctx.lineTo(length / 2 - 8, 0);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+
       // Stable midpoint badge
+      ctx.save();
       ctx.fillStyle = "#101618";
       ctx.strokeStyle = "#39d98a";
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.roundRect(mx - 24, my - 9, 48, 18, 9);
+      ctx.roundRect(mx - 26, my - 26, 52, 16, 8);
       ctx.fill();
       ctx.stroke();
 
@@ -1637,7 +1690,7 @@
       ctx.font = "700 8px Segoe UI, system-ui, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText("STABLE", mx, my + 0.5);
+      ctx.fillText("STABLE", mx, my - 17.5);
       ctx.restore();
     }
   }
