@@ -84,6 +84,11 @@
     carriedBlock: null,
     bridges: [],
     lastSoundTime: 0,
+    // Linked industrial pressure tanks with independent pressure values
+    tanks: [
+      { id: "left", x: 86, y: 155, w: 86, h: 290, pressure: 46, riseRate: 3.4 },
+      { id: "right", x: LOGICAL_WIDTH - 172, y: 155, w: 86, h: 290, pressure: 52, riseRate: 4.1 },
+    ],
     player: {
       x: DIAL_CENTER_X,
       y: DIAL_CENTER_Y + DIAL_RADIUS + 4,
@@ -201,6 +206,8 @@
     state.player.moving = false;
     state.carriedBlock = null;
     state.bridges = [];
+    state.tanks[0].pressure = 46;
+    state.tanks[1].pressure = 52;
     state.blocks = [
       { id: 1, x: 140, y: 318, size: 32, polarity: 1 },
       { id: 2, x: 196, y: 318, size: 32, polarity: -1 },
@@ -560,6 +567,50 @@
     }
   }
 
+  function updateTanks(dt) {
+    const leftTank = state.tanks[0];
+    const rightTank = state.tanks[1];
+    const m = state.manometer;
+
+    // Pressure gradually increases over time independently for each tank
+    const difficulty = Math.min(1, state.elapsed / 90);
+    leftTank.pressure += (leftTank.riseRate + difficulty * 2.4) * dt;
+    rightTank.pressure += (rightTank.riseRate + difficulty * 2.6) * dt;
+
+    // Gentle transfer through the linked lower return pipe when levels differ
+    const diff = leftTank.pressure - rightTank.pressure;
+    const transfer = diff * 0.12 * dt;
+    leftTank.pressure -= transfer;
+    rightTank.pressure += transfer;
+
+    // Venting left/right column also bleeds the linked tank
+    if (m.ventLeft || (state.venting && Math.abs(state.player.x - (leftTank.x + leftTank.w / 2)) < 95)) {
+      leftTank.pressure -= 22 * dt;
+    }
+    if (m.ventRight || (state.venting && Math.abs(state.player.x - (rightTank.x + rightTank.w / 2)) < 95)) {
+      rightTank.pressure -= 22 * dt;
+    }
+
+    // Clamp tank pressure
+    leftTank.pressure = Math.max(5, Math.min(100, leftTank.pressure));
+    rightTank.pressure = Math.max(5, Math.min(100, rightTank.pressure));
+
+    // If either tank hits 100 BAR, trigger a seal rupture warning & rebound
+    if ((leftTank.pressure >= 100 || rightTank.pressure >= 100) && state.invulnTimer <= 0) {
+      state.seals -= 1;
+      state.combo = 1;
+      state.comboCharge = 0;
+      state.invulnTimer = 1.4;
+      state.shake = 12;
+      playTone(110, "sawtooth", 0.35, 0.12);
+      if (leftTank.pressure >= 100) leftTank.pressure = 68;
+      if (rightTank.pressure >= 100) rightTank.pressure = 68;
+      if (state.seals <= 0) {
+        triggerGameOver();
+      }
+    }
+  }
+
   function updateGame(dt) {
     if (state.mode !== "playing") {
       if (state.mode === "title") {
@@ -568,6 +619,8 @@
         state.pressure = 50 + Math.sin(state.elapsed * 0.9) * 14;
         state.manometer.left = 50 + Math.sin(state.elapsed * 1.1) * 16;
         state.manometer.right = 50 - Math.sin(state.elapsed * 1.1) * 16;
+        state.tanks[0].pressure = state.manometer.left;
+        state.tanks[1].pressure = state.manometer.right;
         if (Math.random() < 0.16) {
           spawnEmberParticle(Math.random() < 0.5);
         }
@@ -580,6 +633,7 @@
     updatePlayer(dt);
     updateBlocks(dt);
     updateBridges();
+    updateTanks(dt);
     updateManometer(dt);
     if (state.invulnTimer > 0) state.invulnTimer -= dt;
     if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 28);
@@ -915,6 +969,22 @@
       ctx.arc(rx, y + height - 41, 2, 0, Math.PI * 2);
       ctx.fill();
     }
+
+    // Independent numeric pressure readout badge
+    const pressureVal = Math.round(clamped * 100);
+    ctx.fillStyle = "#10121a";
+    ctx.strokeStyle = isDanger ? "#ff4e42" : "#d4a459";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(x + width / 2 - 26, y + 10, 52, 20, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = isDanger ? "#ff7a70" : "#eef0f4";
+    ctx.font = "700 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(`${pressureVal}%`, x + width / 2, y + 20.5);
   }
 
   function drawForegroundRocks() {
@@ -1122,13 +1192,13 @@
     // Platforms behind/beside tanks
     drawPlatforms();
 
-    // Flanking industrial pressure tanks (main pair)
-    drawIndustrialTank(86, 155, 86, 290, state.pressure / 100);
-    drawIndustrialTank(LOGICAL_WIDTH - 172, 155, 86, 290, state.pressure / 100);
+    // Flanking industrial pressure tanks (main pair with independent pressures)
+    drawIndustrialTank(state.tanks[0].x, state.tanks[0].y, state.tanks[0].w, state.tanks[0].h, state.tanks[0].pressure / 100);
+    drawIndustrialTank(state.tanks[1].x, state.tanks[1].y, state.tanks[1].w, state.tanks[1].h, state.tanks[1].pressure / 100);
 
     // Secondary compact auxiliary tanks near outer edges
-    drawIndustrialTank(26, 250, 48, 178, Math.min(1, state.pressure / 100 + 0.08));
-    drawIndustrialTank(LOGICAL_WIDTH - 74, 250, 48, 178, Math.max(0, state.pressure / 100 - 0.06));
+    drawIndustrialTank(26, 250, 48, 178, Math.min(1, state.tanks[0].pressure / 100 + 0.06));
+    drawIndustrialTank(LOGICAL_WIDTH - 74, 250, 48, 178, Math.max(0, state.tanks[1].pressure / 100 - 0.05));
 
     // Secondary mini manometer machines mounted on upper side catwalks
     drawMiniManometer(210, 172, 24, Math.min(100, state.pressure + Math.sin(state.elapsed * 3) * 4));
