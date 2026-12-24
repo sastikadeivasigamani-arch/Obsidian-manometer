@@ -326,6 +326,50 @@
     }
   }
 
+  function resolveCircleRect(p, r) {
+    const closestX = Math.max(r.x, Math.min(p.x, r.x + r.w));
+    const closestY = Math.max(r.y, Math.min(p.y, r.y + r.h));
+    const dx = p.x - closestX;
+    const dy = p.y - closestY;
+    const distSq = dx * dx + dy * dy;
+    const rad = p.radius;
+
+    if (distSq < rad * rad) {
+      if (distSq > 0.0001) {
+        const dist = Math.sqrt(distSq);
+        const overlap = rad - dist;
+        p.x += (dx / dist) * overlap;
+        p.y += (dy / dist) * overlap;
+      } else {
+        // Fallback push along shallowest axis if center is inside rect
+        const left = p.x - r.x;
+        const right = r.x + r.w - p.x;
+        const top = p.y - r.y;
+        const bottom = r.y + r.h - p.y;
+        const minPen = Math.min(left, right, top, bottom);
+        if (minPen === left) p.x = r.x - rad;
+        else if (minPen === right) p.x = r.x + r.w + rad;
+        else if (minPen === top) p.y = r.y - rad;
+        else p.y = r.y + r.h + rad;
+      }
+    }
+  }
+
+  function getSolidObstacles() {
+    const obstacles = [
+      // Main flanking pressure tanks
+      { x: state.tanks[0].x, y: state.tanks[0].y, w: state.tanks[0].w, h: state.tanks[0].h },
+      { x: state.tanks[1].x, y: state.tanks[1].y, w: state.tanks[1].w, h: state.tanks[1].h },
+      // Auxiliary outer tanks
+      { x: 26, y: 250, w: 48, h: 178 },
+      { x: LOGICAL_WIDTH - 74, y: 250, w: 48, h: 178 },
+      // Upper maintenance catwalk decks (solid underside/ledges)
+      { x: 32, y: 198, w: 170, h: 12 },
+      { x: LOGICAL_WIDTH - 202, y: 198, w: 170, h: 12 },
+    ];
+    return obstacles;
+  }
+
   function updatePlayer(dt) {
     const p = state.player;
     let dx = 0;
@@ -343,8 +387,15 @@
 
     p.vx = dx * p.speed;
     p.vy = dy * p.speed;
+
+    // Move & resolve collisions smoothly along X then Y so player slides cleanly
     p.x += p.vx * dt;
     p.y += p.vy * dt;
+
+    const obstacles = getSolidObstacles();
+    for (const obs of obstacles) {
+      resolveCircleRect(p, obs);
+    }
 
     // Keep character inside the game boundaries (above the molten lava pool)
     const minX = 34;
