@@ -324,65 +324,327 @@
 
   // Rendering
   function drawBackground() {
-    const grad = ctx.createRadialGradient(
-      DIAL_CENTER_X,
-      DIAL_CENTER_Y - 20,
-      40,
-      DIAL_CENTER_X,
-      DIAL_CENTER_Y,
-      560
-    );
-    grad.addColorStop(0, "#232634");
-    grad.addColorStop(0.55, "#12141c");
-    grad.addColorStop(1, "#090a0f");
-    ctx.fillStyle = grad;
+    // Deep volcanic cavern / smoky sky
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, LOGICAL_HEIGHT);
+    skyGrad.addColorStop(0, "#0b0c12");
+    skyGrad.addColorStop(0.55, "#19151d");
+    skyGrad.addColorStop(0.84, "#2d1413");
+    skyGrad.addColorStop(1, "#4f180e");
+    ctx.fillStyle = skyGrad;
     ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
 
-    // Subtle riveted steel grid lines
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.03)";
-    ctx.lineWidth = 1;
-    for (let x = 60; x < LOGICAL_WIDTH; x += 60) {
+    // Warm horizon glow behind the quarry
+    const horizonGlow = ctx.createRadialGradient(
+      DIAL_CENTER_X,
+      LOGICAL_HEIGHT + 40,
+      80,
+      DIAL_CENTER_X,
+      LOGICAL_HEIGHT - 20,
+      580
+    );
+    horizonGlow.addColorStop(0, "rgba(255, 118, 42, 0.42)");
+    horizonGlow.addColorStop(0.5, "rgba(210, 58, 22, 0.16)");
+    horizonGlow.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = horizonGlow;
+    ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+
+    // Distant stepped quarry walls (back silhouette)
+    ctx.fillStyle = "#121118";
+    ctx.beginPath();
+    ctx.moveTo(0, 290);
+    ctx.lineTo(110, 240);
+    ctx.lineTo(175, 240);
+    ctx.lineTo(230, 175);
+    ctx.lineTo(315, 175);
+    ctx.lineTo(370, 250);
+    ctx.lineTo(590, 250);
+    ctx.lineTo(645, 168);
+    ctx.lineTo(735, 168);
+    ctx.lineTo(790, 228);
+    ctx.lineTo(860, 228);
+    ctx.lineTo(960, 275);
+    ctx.lineTo(960, LOGICAL_HEIGHT);
+    ctx.lineTo(0, LOGICAL_HEIGHT);
+    ctx.closePath();
+    ctx.fill();
+
+    // Glowing magma fissure veins in the distant rock wall
+    const pulse = 0.55 + Math.sin(state.elapsed * 2.6) * 0.2;
+    ctx.save();
+    ctx.strokeStyle = `rgba(255, 108, 36, ${pulse * 0.55})`;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(118, 248);
+    ctx.lineTo(140, 290);
+    ctx.lineTo(128, 338);
+    ctx.moveTo(815, 238);
+    ctx.lineTo(795, 285);
+    ctx.lineTo(812, 330);
+    ctx.stroke();
+    ctx.restore();
+
+    // Midground faceted obsidian ridges with glassy specular edges
+    const drawRidge = (points, fill, edgeColor) => {
       ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, LOGICAL_HEIGHT);
+      ctx.moveTo(points[0][0], points[0][1]);
+      for (let i = 1; i < points.length; i++) {
+        ctx.lineTo(points[i][0], points[i][1]);
+      }
+      ctx.closePath();
+      ctx.fillStyle = fill;
+      ctx.fill();
+
+      ctx.strokeStyle = edgeColor;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(points[0][0], points[0][1]);
+      for (let i = 1; i < points.length - 2; i++) {
+        ctx.lineTo(points[i][0], points[i][1]);
+      }
+      ctx.stroke();
+    };
+
+    drawRidge(
+      [
+        [0, 355],
+        [75, 295],
+        [145, 320],
+        [235, 270],
+        [305, 330],
+        [360, 410],
+        [360, LOGICAL_HEIGHT],
+        [0, LOGICAL_HEIGHT],
+      ],
+      "#151620",
+      "rgba(130, 150, 195, 0.22)"
+    );
+
+    drawRidge(
+      [
+        [960, 345],
+        [885, 288],
+        [810, 315],
+        [720, 265],
+        [645, 335],
+        [595, 415],
+        [595, LOGICAL_HEIGHT],
+        [960, LOGICAL_HEIGHT],
+      ],
+      "#151620",
+      "rgba(130, 150, 195, 0.22)"
+    );
+
+    // Subtle molten lava pool at bottom of quarry
+    const lavaY = LOGICAL_HEIGHT - 54;
+    const lavaGrad = ctx.createLinearGradient(0, lavaY, 0, LOGICAL_HEIGHT);
+    lavaGrad.addColorStop(0, "#ffae36");
+    lavaGrad.addColorStop(0.28, "#ff5e1a");
+    lavaGrad.addColorStop(0.75, "#a81f0e");
+    lavaGrad.addColorStop(1, "#4a0c08");
+    ctx.fillStyle = lavaGrad;
+    ctx.beginPath();
+    ctx.moveTo(0, lavaY + Math.sin(state.elapsed * 2.1) * 3);
+    for (let x = 0; x <= LOGICAL_WIDTH; x += 48) {
+      const wave =
+        Math.sin(x * 0.018 + state.elapsed * 2.4) * 3.5 +
+        Math.cos(x * 0.042 - state.elapsed * 1.6) * 2;
+      ctx.lineTo(x, lavaY + wave);
+    }
+    ctx.lineTo(LOGICAL_WIDTH, LOGICAL_HEIGHT);
+    ctx.lineTo(0, LOGICAL_HEIGHT);
+    ctx.closePath();
+    ctx.fill();
+
+    // Glowing molten ripples across the lava surface
+    ctx.save();
+    ctx.strokeStyle = "rgba(255, 232, 148, 0.55)";
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 6; i++) {
+      const rx = ((i * 185 + state.elapsed * (18 + i * 3)) % (LOGICAL_WIDTH + 120)) - 60;
+      const ry = lavaY + 14 + (i % 3) * 11;
+      ctx.beginPath();
+      ctx.moveTo(rx, ry);
+      ctx.lineTo(rx + 46 + (i % 2) * 18, ry);
       ctx.stroke();
     }
-    for (let y = 60; y < LOGICAL_HEIGHT; y += 60) {
+    ctx.restore();
+  }
+
+  function drawIndustrialTank(x, y, width, height, fillRatio) {
+    // Support legs
+    ctx.fillStyle = "#181a24";
+    ctx.fillRect(x + 8, y + height - 8, 12, 54);
+    ctx.fillRect(x + width - 20, y + height - 8, 12, 54);
+
+    // Tank shadow
+    ctx.save();
+    ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+    ctx.beginPath();
+    ctx.roundRect(x + 6, y + 6, width, height, 18);
+    ctx.fill();
+    ctx.restore();
+
+    // Cylindrical steel tank body
+    const bodyGrad = ctx.createLinearGradient(x, 0, x + width, 0);
+    bodyGrad.addColorStop(0, "#1d202b");
+    bodyGrad.addColorStop(0.28, "#394054");
+    bodyGrad.addColorStop(0.65, "#232735");
+    bodyGrad.addColorStop(1, "#12141c");
+    ctx.fillStyle = bodyGrad;
+    ctx.beginPath();
+    ctx.roundRect(x, y, width, height, 18);
+    ctx.fill();
+
+    ctx.strokeStyle = "#525a72";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Brass collar bands
+    ctx.fillStyle = "#9d7434";
+    ctx.fillRect(x - 3, y + 36, width + 6, 10);
+    ctx.fillRect(x - 3, y + height - 46, width + 6, 10);
+
+    // Vertical sight-glass showing live lava pressure
+    const glassW = 20;
+    const glassH = height - 108;
+    const glassX = x + (width - glassW) / 2;
+    const glassY = y + 54;
+    ctx.fillStyle = "#0a0b10";
+    ctx.beginPath();
+    ctx.roundRect(glassX, glassY, glassW, glassH, 8);
+    ctx.fill();
+
+    const clamped = Math.max(0.05, Math.min(1, fillRatio));
+    const liquidH = glassH * clamped;
+    const liquidGrad = ctx.createLinearGradient(0, glassY + glassH - liquidH, 0, glassY + glassH);
+    liquidGrad.addColorStop(0, "#ffd25e");
+    liquidGrad.addColorStop(0.35, "#ff6a2b");
+    liquidGrad.addColorStop(1, "#9b1f10");
+    ctx.save();
+    ctx.fillStyle = liquidGrad;
+    ctx.shadowColor = "rgba(255, 106, 43, 0.7)";
+    ctx.shadowBlur = 12;
+    ctx.beginPath();
+    ctx.roundRect(glassX + 3, glassY + glassH - liquidH + 2, glassW - 6, Math.max(6, liquidH - 4), 5);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.strokeStyle = "#6c7692";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(glassX, glassY, glassW, glassH, 8);
+    ctx.stroke();
+
+    // Warning indicator lamp on top of tank
+    const isDanger = state.pressure > 82 || state.pressure < 18 || state.surgeActive > 0;
+    const lampX = x + width / 2;
+    const lampY = y - 10;
+    ctx.fillStyle = "#2b2f3e";
+    ctx.fillRect(lampX - 10, y - 4, 20, 8);
+    ctx.beginPath();
+    ctx.arc(lampX, lampY, 6, 0, Math.PI * 2);
+    ctx.fillStyle = isDanger ? "#ff4e42" : "#39d98a";
+    ctx.shadowColor = ctx.fillStyle;
+    ctx.shadowBlur = isDanger ? 14 : 8;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    // Rivets
+    ctx.fillStyle = "#d4a459";
+    for (let i = 0; i < 4; i++) {
+      const rx = x + 12 + i * ((width - 24) / 3);
       ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(LOGICAL_WIDTH, y);
-      ctx.stroke();
+      ctx.arc(rx, y + 41, 2, 0, Math.PI * 2);
+      ctx.arc(rx, y + height - 41, 2, 0, Math.PI * 2);
+      ctx.fill();
     }
+  }
+
+  function drawForegroundRocks() {
+    // Left jagged obsidian crystal cluster
+    const drawShard = (pts, base, highlight) => {
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+      ctx.closePath();
+      ctx.fillStyle = base;
+      ctx.fill();
+
+      ctx.strokeStyle = highlight;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      ctx.lineTo(pts[1][0], pts[1][1]);
+      ctx.lineTo(pts[2][0], pts[2][1]);
+      ctx.stroke();
+    };
+
+    // Left foreground obsidian
+    drawShard([[0, 540], [0, 415], [56, 382], [92, 468], [135, 540]], "#0c0d13", "rgba(255, 130, 58, 0.35)");
+    drawShard([[52, 540], [92, 438], [132, 422], [178, 540]], "#12141d", "rgba(180, 200, 235, 0.25)");
+
+    // Right foreground obsidian
+    drawShard([[960, 540], [960, 405], [898, 378], [858, 466], [818, 540]], "#0c0d13", "rgba(255, 130, 58, 0.35)");
+    drawShard([[904, 540], [862, 432], [816, 418], [774, 540]], "#12141d", "rgba(180, 200, 235, 0.25)");
   }
 
   function drawConduits() {
     const pipeY = DIAL_CENTER_Y;
     const pipeH = 38;
-    const glowStrength = state.surgeActive > 0 ? 0.65 + Math.sin(state.elapsed * 22) * 0.25 : 0.18;
+    const glowStrength = state.surgeActive > 0 ? 0.8 + Math.sin(state.elapsed * 22) * 0.2 : 0.28;
 
-    // Left & right pipes
+    // Industrial steel catwalk girder beneath the manometer
+    const beamY = DIAL_CENTER_Y + DIAL_RADIUS + 20;
+    ctx.fillStyle = "#181b25";
+    ctx.fillRect(0, beamY, LOGICAL_WIDTH, 14);
+    ctx.strokeStyle = "#3f465c";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(0, beamY, LOGICAL_WIDTH, 14);
+
+    // Hazard stripe ticks along girder center
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, beamY + 2, LOGICAL_WIDTH, 10);
+    ctx.clip();
+    ctx.fillStyle = "rgba(212, 164, 89, 0.16)";
+    for (let x = -20; x < LOGICAL_WIDTH + 20; x += 28) {
+      ctx.beginPath();
+      ctx.moveTo(x, beamY + 12);
+      ctx.lineTo(x + 12, beamY + 12);
+      ctx.lineTo(x + 22, beamY + 2);
+      ctx.lineTo(x + 10, beamY + 2);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Left & right pipes connecting industrial tanks to manometer
     const drawPipe = (x1, x2) => {
       const grad = ctx.createLinearGradient(0, pipeY - pipeH / 2, 0, pipeY + pipeH / 2);
-      grad.addColorStop(0, "#2c2f3d");
-      grad.addColorStop(0.5, "#171922");
-      grad.addColorStop(1, "#0e1016");
+      grad.addColorStop(0, "#35394a");
+      grad.addColorStop(0.5, "#191c26");
+      grad.addColorStop(1, "#0d0f15");
       ctx.fillStyle = grad;
       ctx.fillRect(x1, pipeY - pipeH / 2, x2 - x1, pipeH);
 
       ctx.strokeStyle = `rgba(255, 106, 43, ${glowStrength})`;
-      ctx.lineWidth = 4;
+      ctx.lineWidth = 4.5;
       ctx.beginPath();
       ctx.moveTo(x1, pipeY);
       ctx.lineTo(x2, pipeY);
       ctx.stroke();
 
-      ctx.strokeStyle = "#484e63";
+      ctx.strokeStyle = "#525970";
       ctx.lineWidth = 2;
       ctx.strokeRect(x1, pipeY - pipeH / 2, x2 - x1, pipeH);
     };
 
-    drawPipe(0, DIAL_CENTER_X - DIAL_RADIUS + 6);
-    drawPipe(DIAL_CENTER_X + DIAL_RADIUS - 6, LOGICAL_WIDTH);
+    drawPipe(145, DIAL_CENTER_X - DIAL_RADIUS + 6);
+    drawPipe(DIAL_CENTER_X + DIAL_RADIUS - 6, LOGICAL_WIDTH - 145);
+
+    // Flanking industrial pressure tanks
+    drawIndustrialTank(86, 155, 86, 290, state.pressure / 100);
+    drawIndustrialTank(LOGICAL_WIDTH - 172, 155, 86, 290, state.pressure / 100);
 
     // Top relief valve chimney
     const vx = DIAL_CENTER_X;
@@ -582,6 +844,7 @@
     drawParticles();
     drawDial();
     drawSeals();
+    drawForegroundRocks();
 
     if (state.invulnTimer > 0 && state.mode === "playing") {
       ctx.fillStyle = `rgba(232, 72, 85, ${Math.min(0.22, state.invulnTimer * 0.16)})`;
