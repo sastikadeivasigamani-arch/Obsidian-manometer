@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Obsidian Manometer</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <h1>Obsidian Manometer</h1>
+      </div>
+      <div class="hud-stats" aria-live="polite">
+        <div class="stat">
+          <span class="label">Score</span>
+          <span class="value" id="scoreValue">0</span>
+        </div>
+        <div class="stat">
+          <span class="label">Best</span>
+          <span class="value" id="bestValue">0</span>
+        </div>
+        <div class="stat">
+          <span class="label">Combo</span>
+          <span class="value" id="comboValue">x1</span>
+        </div>
+        <button id="pauseBtn" class="icon-btn" type="button" aria-label="Pause game" disabled>
+          Pause
+        </button>
+      </div>
+    </header>
+
+    <section class="stage-wrap">
+      <canvas id="gameCanvas" width="960" height="540" aria-label="Obsidian Manometer game canvas">
+        Your browser does not support the HTML5 Canvas element.
+      </canvas>
+
+      <div id="overlay" class="overlay visible" role="dialog" aria-modal="true" aria-labelledby="overlayTitle">
+        <div class="overlay-card">
+          <p class="eyebrow" id="overlayEyebrow">Pressure Regulation</p>
+          <h2 id="overlayTitle">Obsidian Manometer</h2>
+          <p class="overlay-desc" id="overlayDesc">
+            Keep the brass needle inside the glowing emerald arc as magma surges through the conduits.
+          </p>
+          <div class="controls-hint">
+            <span><kbd>Space</kbd> / <kbd>↑</kbd> / Hold Click — Vent Steam</span>
+            <span><kbd>P</kbd> — Pause</span>
+            <span><kbd>R</kbd> — Restart</span>
+          </div>
+          <button id="actionBtn" class="primary-btn" type="button">Start Calibration</button>
+        </div>
+      </div>
+    </section>
+
+    <footer class="footer-bar">
+      <span>Hold <strong>Space</strong> or <strong>Mouse</strong> to bleed pressure</span>
+      <span id="statusText">Ready</span>
+    </footer>
+  </main>
+
+  <script src="game.js"></script>
+</body>
+</html>
