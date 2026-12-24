@@ -38,18 +38,46 @@
       </canvas>
 
       <div id="overlay" class="overlay visible" role="dialog" aria-modal="true" aria-labelledby="overlayTitle">
-        <div class="overlay-card">
-          <p class="eyebrow" id="overlayEyebrow">Pressure Regulation</p>
-          <h2 id="overlayTitle">Obsidian Manometer</h2>
-          <p class="overlay-desc" id="overlayDesc">
-            Keep the brass needle inside the glowing emerald arc as magma surges through the conduits.
+        <!-- Main Menu View -->
+        <div id="menuView" class="overlay-card menu-card">
+          <p class="eyebrow">Volcanic Glass Quarry</p>
+          <h2 id="overlayTitle" class="menu-title">OBSIDIAN<br />MANOMETER</h2>
+          <p class="overlay-desc">
+            Balance molten pressure inside the obsidian gauge as lava surges through the quarry conduits.
           </p>
-          <div class="controls-hint">
-            <span><kbd>Space</kbd> / <kbd>↑</kbd> / Hold Click — Vent Steam</span>
-            <span><kbd>P</kbd> — Pause</span>
-            <span><kbd>R</kbd> — Restart</span>
+          <div class="menu-actions">
+            <button id="playBtn" class="primary-btn" type="button">Play</button>
+            <button id="instructionsBtn" class="secondary-btn" type="button">Instructions</button>
+            <button id="exitBtn" class="ghost-btn" type="button">Exit</button>
           </div>
-          <button id="actionBtn" class="primary-btn" type="button">Start Calibration</button>
+        </div>
+
+        <!-- Instructions View -->
+        <div id="instructionsView" class="overlay-card hidden" aria-labelledby="instructionsTitle">
+          <p class="eyebrow">Field Manual</p>
+          <h2 id="instructionsTitle">Instructions</h2>
+          <ul class="instructions-list">
+            <li>Hold <kbd>Space</kbd>, <kbd>↑</kbd>, <kbd>W</kbd>, or <strong>Left Click</strong> to vent steam and lower pressure.</li>
+            <li>Release to let volcanic pressure rebuild inside the chamber.</li>
+            <li>Keep the brass needle inside the glowing <strong>emerald arc</strong> to score points and build your combo multiplier.</li>
+            <li>Watch for <strong>magma surges</strong> — the side conduits glow bright and the needle shakes.</li>
+            <li>Hitting <strong>0</strong> or <strong>100 BAR</strong> ruptures one of your 3 seals. Lose all 3 and the manometer fails.</li>
+          </ul>
+          <div class="menu-actions">
+            <button id="instructionsPlayBtn" class="primary-btn" type="button">Play Now</button>
+            <button id="backToMenuBtn" class="secondary-btn" type="button">Back to Menu</button>
+          </div>
+        </div>
+
+        <!-- Status View (Pause / Game Over / Exit) -->
+        <div id="statusView" class="overlay-card hidden" aria-labelledby="statusTitle">
+          <p class="eyebrow" id="overlayEyebrow">Pressure Regulation</p>
+          <h2 id="statusTitle">Paused</h2>
+          <p class="overlay-desc" id="overlayDesc"></p>
+          <div class="menu-actions">
+            <button id="actionBtn" class="primary-btn" type="button">Resume</button>
+            <button id="statusMenuBtn" class="secondary-btn" type="button">Main Menu</button>
+          </div>
         </div>
       </div>
     </section>

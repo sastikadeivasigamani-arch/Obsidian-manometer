@@ -24,10 +24,19 @@
     pauseBtn: document.getElementById("pauseBtn"),
     statusText: document.getElementById("statusText"),
     overlay: document.getElementById("overlay"),
+    menuView: document.getElementById("menuView"),
+    instructionsView: document.getElementById("instructionsView"),
+    statusView: document.getElementById("statusView"),
     overlayEyebrow: document.getElementById("overlayEyebrow"),
-    overlayTitle: document.getElementById("overlayTitle"),
+    statusTitle: document.getElementById("statusTitle"),
     overlayDesc: document.getElementById("overlayDesc"),
+    playBtn: document.getElementById("playBtn"),
+    instructionsBtn: document.getElementById("instructionsBtn"),
+    exitBtn: document.getElementById("exitBtn"),
+    instructionsPlayBtn: document.getElementById("instructionsPlayBtn"),
+    backToMenuBtn: document.getElementById("backToMenuBtn"),
     actionBtn: document.getElementById("actionBtn"),
+    statusMenuBtn: document.getElementById("statusMenuBtn"),
   };
 
   // Game state
@@ -81,12 +90,27 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
-  function setOverlay(visible, eyebrow, title, desc, buttonText) {
-    ui.overlay.classList.toggle("visible", visible);
-    if (eyebrow) ui.overlayEyebrow.textContent = eyebrow;
-    if (title) ui.overlayTitle.textContent = title;
-    if (desc) ui.overlayDesc.textContent = desc;
-    if (buttonText) ui.actionBtn.textContent = buttonText;
+  function showView(view) {
+    ui.menuView.classList.toggle("hidden", view !== "menu");
+    ui.instructionsView.classList.toggle("hidden", view !== "instructions");
+    ui.statusView.classList.toggle("hidden", view !== "status");
+    ui.overlay.classList.toggle("visible", view !== "none");
+  }
+
+  function showMainMenu() {
+    state.mode = "title";
+    state.venting = false;
+    ui.statusText.textContent = "Ready";
+    showView("menu");
+    syncHUD();
+  }
+
+  function setStatusOverlay(eyebrow, title, desc, buttonText) {
+    ui.overlayEyebrow.textContent = eyebrow;
+    ui.statusTitle.textContent = title;
+    ui.overlayDesc.textContent = desc;
+    ui.actionBtn.textContent = buttonText;
+    showView("status");
   }
 
   function syncHUD() {
@@ -118,7 +142,7 @@
     state.shake = 0;
     state.particles = [];
 
-    setOverlay(false);
+    showView("none");
     ui.statusText.textContent = "Calibrating";
     syncHUD();
   }
@@ -128,8 +152,7 @@
       state.mode = "paused";
       state.venting = false;
       ui.statusText.textContent = "Paused";
-      setOverlay(
-        true,
+      setStatusOverlay(
         "Chamber Held",
         "Paused",
         "Pressure dynamics are frozen. Resume when ready to continue balancing.",
@@ -139,7 +162,7 @@
     } else if (state.mode === "paused") {
       state.mode = "playing";
       ui.statusText.textContent = "Calibrating";
-      setOverlay(false);
+      showView("none");
       syncHUD();
     }
   }
@@ -152,8 +175,7 @@
       saveBestScore(state.best);
     }
     ui.statusText.textContent = "Seal Ruptured";
-    setOverlay(
-      true,
+    setStatusOverlay(
       "Containment Failed",
       "Manometer Ruptured",
       `Final score: ${Math.floor(state.score).toLocaleString()} — Best: ${Math.floor(
@@ -219,6 +241,14 @@
 
   function updateGame(dt) {
     if (state.mode !== "playing") {
+      if (state.mode === "title") {
+        // Keep volcanic background & embers animated on the main menu
+        state.elapsed += dt;
+        state.pressure = 50 + Math.sin(state.elapsed * 0.9) * 14;
+        if (Math.random() < 0.16) {
+          spawnEmberParticle(Math.random() < 0.5);
+        }
+      }
       updateParticles(dt);
       return;
     }
@@ -904,6 +934,29 @@
     state.venting = false;
   });
 
+  ui.playBtn.addEventListener("click", resetGame);
+  ui.instructionsPlayBtn.addEventListener("click", resetGame);
+  ui.instructionsBtn.addEventListener("click", () => {
+    ui.statusText.textContent = "Instructions";
+    showView("instructions");
+  });
+  ui.backToMenuBtn.addEventListener("click", showMainMenu);
+  ui.statusMenuBtn.addEventListener("click", showMainMenu);
+  ui.exitBtn.addEventListener("click", () => {
+    ui.statusText.textContent = "Closed";
+    setStatusOverlay(
+      "Session Ended",
+      "Thank You for Playing",
+      "You may close this browser tab now, or return to the Obsidian Manometer menu.",
+      "Play Again"
+    );
+    try {
+      window.close();
+    } catch {
+      // Browser may prevent closing tabs not opened by script
+    }
+  });
+
   ui.actionBtn.addEventListener("click", () => {
     if (state.mode === "paused") {
       togglePause();
@@ -916,6 +969,6 @@
 
   // Boot
   setupCanvasResolution();
-  syncHUD();
+  showMainMenu();
   requestAnimationFrame(loop);
 })();
