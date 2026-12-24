@@ -62,6 +62,25 @@
     venting: false,
     shake: 0,
     particles: [],
+    player: {
+      x: DIAL_CENTER_X,
+      y: DIAL_CENTER_Y + DIAL_RADIUS + 4,
+      vx: 0,
+      vy: 0,
+      radius: 18,
+      speed: 250,
+      facing: 1, // 1 = right, -1 = left
+      walkCycle: 0,
+      moving: false,
+    },
+  };
+
+  // Track held movement keys
+  const keys = {
+    left: false,
+    right: false,
+    up: false,
+    down: false,
   };
 
   let lastTimestamp = 0;
@@ -141,6 +160,13 @@
     state.venting = false;
     state.shake = 0;
     state.particles = [];
+    state.player.x = DIAL_CENTER_X;
+    state.player.y = DIAL_CENTER_Y + DIAL_RADIUS + 4;
+    state.player.vx = 0;
+    state.player.vy = 0;
+    state.player.facing = 1;
+    state.player.walkCycle = 0;
+    state.player.moving = false;
 
     showView("none");
     ui.statusText.textContent = "Calibrating";
@@ -239,6 +265,43 @@
     }
   }
 
+  function updatePlayer(dt) {
+    const p = state.player;
+    let dx = 0;
+    let dy = 0;
+    if (keys.left) dx -= 1;
+    if (keys.right) dx += 1;
+    if (keys.up) dy -= 1;
+    if (keys.down) dy += 1;
+
+    if (dx !== 0 && dy !== 0) {
+      const inv = 1 / Math.SQRT2;
+      dx *= inv;
+      dy *= inv;
+    }
+
+    p.vx = dx * p.speed;
+    p.vy = dy * p.speed;
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+
+    // Keep character inside the game boundaries (above the molten lava pool)
+    const minX = 34;
+    const maxX = LOGICAL_WIDTH - 34;
+    const minY = 74;
+    const maxY = LOGICAL_HEIGHT - 68;
+    p.x = Math.max(minX, Math.min(maxX, p.x));
+    p.y = Math.max(minY, Math.min(maxY, p.y));
+
+    p.moving = dx !== 0 || dy !== 0;
+    if (dx !== 0) p.facing = dx > 0 ? 1 : -1;
+    if (p.moving) {
+      p.walkCycle += dt * 11;
+    } else {
+      p.walkCycle *= 0.85;
+    }
+  }
+
   function updateGame(dt) {
     if (state.mode !== "playing") {
       if (state.mode === "title") {
@@ -254,6 +317,7 @@
     }
 
     state.elapsed += dt;
+    updatePlayer(dt);
     if (state.invulnTimer > 0) state.invulnTimer -= dt;
     if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 28);
 
@@ -861,6 +925,134 @@
     }
   }
 
+  function drawPlayer() {
+    const p = state.player;
+    const bob = p.moving ? Math.abs(Math.sin(p.walkCycle)) * 3.5 : Math.sin(state.elapsed * 2.5) * 1.2;
+    const legSwing = p.moving ? Math.sin(p.walkCycle) * 5.5 : 0;
+
+    ctx.save();
+    ctx.translate(p.x, p.y - bob);
+
+    // Subtle ground shadow
+    ctx.fillStyle = "rgba(0, 0, 0, 0.42)";
+    ctx.beginPath();
+    ctx.ellipse(0, 22 + bob, 14, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Flip horizontally to face movement direction
+    ctx.scale(p.facing, 1);
+
+    // Headlamp light cone projecting forward
+    const beamGrad = ctx.createRadialGradient(14, -14, 2, 56, -10, 64);
+    beamGrad.addColorStop(0, "rgba(255, 240, 175, 0.36)");
+    beamGrad.addColorStop(0.5, "rgba(255, 210, 110, 0.12)");
+    beamGrad.addColorStop(1, "rgba(255, 210, 110, 0)");
+    ctx.fillStyle = beamGrad;
+    ctx.beginPath();
+    ctx.moveTo(10, -16);
+    ctx.lineTo(92, -34);
+    ctx.lineTo(92, 12);
+    ctx.lineTo(10, -10);
+    ctx.closePath();
+    ctx.fill();
+
+    // Back steam/pressure pack
+    ctx.fillStyle = "#2b3040";
+    ctx.strokeStyle = "#6c7692";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(-16, -5, 9, 17, 3);
+    ctx.fill();
+    ctx.stroke();
+
+    // Glowing pack indicator LED
+    ctx.fillStyle = state.venting ? "#39d98a" : "#ff8b4a";
+    ctx.shadowColor = ctx.fillStyle;
+    ctx.shadowBlur = 8;
+    ctx.beginPath();
+    ctx.arc(-11.5, 1, 2.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    // Legs / boots
+    ctx.fillStyle = "#1b1e29";
+    ctx.fillRect(-6 + legSwing * 0.6, 10, 6, 10);
+    ctx.fillRect(1 - legSwing * 0.6, 10, 6, 10);
+    ctx.fillStyle = "#4d5366";
+    ctx.fillRect(-7 + legSwing * 0.6, 18, 8, 4);
+    ctx.fillRect(0 - legSwing * 0.6, 18, 8, 4);
+
+    // Mining engineer suit torso
+    ctx.fillStyle = "#364156";
+    ctx.strokeStyle = "#181c26";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(-10, -6, 20, 18, 5);
+    ctx.fill();
+    ctx.stroke();
+
+    // Brass chest harness straps
+    ctx.strokeStyle = "#d4a459";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-7, -5);
+    ctx.lineTo(-4, 11);
+    ctx.moveTo(7, -5);
+    ctx.lineTo(4, 11);
+    ctx.stroke();
+
+    // Glowing emerald pressure core on chest
+    ctx.fillStyle = "#39d98a";
+    ctx.shadowColor = "rgba(57, 217, 138, 0.85)";
+    ctx.shadowBlur = 9;
+    ctx.beginPath();
+    ctx.arc(0, 3, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    // Head / face
+    ctx.fillStyle = "#222633";
+    ctx.beginPath();
+    ctx.arc(0, -12, 9.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Glowing visor strip
+    ctx.fillStyle = "#5ef2ff";
+    ctx.shadowColor = "rgba(94, 242, 255, 0.85)";
+    ctx.shadowBlur = 8;
+    ctx.beginPath();
+    ctx.roundRect(1, -14.5, 8.5, 4.2, 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    // Mining helmet dome
+    const helmetGrad = ctx.createLinearGradient(-10, -24, 10, -12);
+    helmetGrad.addColorStop(0, "#f5d79b");
+    helmetGrad.addColorStop(0.55, "#d4a459");
+    helmetGrad.addColorStop(1, "#8c6122");
+    ctx.fillStyle = helmetGrad;
+    ctx.beginPath();
+    ctx.arc(0, -14, 11, Math.PI, 0, false);
+    ctx.lineTo(13, -13);
+    ctx.lineTo(-12, -13);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = "#4d3512";
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    // Headlamp bulb
+    ctx.fillStyle = "#fff4bd";
+    ctx.shadowColor = "rgba(255, 224, 120, 0.95)";
+    ctx.shadowBlur = 12;
+    ctx.beginPath();
+    ctx.arc(8.5, -17.5, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    ctx.restore();
+  }
+
   function render() {
     ctx.save();
     if (state.shake > 0) {
@@ -874,6 +1066,7 @@
     drawParticles();
     drawDial();
     drawSeals();
+    drawPlayer();
     drawForegroundRocks();
 
     if (state.invulnTimer > 0 && state.mode === "playing") {
@@ -902,7 +1095,19 @@
   }
 
   window.addEventListener("keydown", (event) => {
-    if (event.code === "Space" || event.code === "ArrowUp" || event.code === "KeyW") {
+    if (event.code === "ArrowLeft" || event.code === "KeyA") {
+      event.preventDefault();
+      keys.left = true;
+    } else if (event.code === "ArrowRight" || event.code === "KeyD") {
+      event.preventDefault();
+      keys.right = true;
+    } else if (event.code === "ArrowUp" || event.code === "KeyW") {
+      event.preventDefault();
+      keys.up = true;
+    } else if (event.code === "ArrowDown" || event.code === "KeyS") {
+      event.preventDefault();
+      keys.down = true;
+    } else if (event.code === "Space") {
       event.preventDefault();
       if (state.mode === "title" || state.mode === "gameover") {
         resetGame();
@@ -917,7 +1122,15 @@
   });
 
   window.addEventListener("keyup", (event) => {
-    if (event.code === "Space" || event.code === "ArrowUp" || event.code === "KeyW") {
+    if (event.code === "ArrowLeft" || event.code === "KeyA") {
+      keys.left = false;
+    } else if (event.code === "ArrowRight" || event.code === "KeyD") {
+      keys.right = false;
+    } else if (event.code === "ArrowUp" || event.code === "KeyW") {
+      keys.up = false;
+    } else if (event.code === "ArrowDown" || event.code === "KeyS") {
+      keys.down = false;
+    } else if (event.code === "Space") {
       setVenting(false);
     }
   });
@@ -932,6 +1145,10 @@
 
   window.addEventListener("blur", () => {
     state.venting = false;
+    keys.left = false;
+    keys.right = false;
+    keys.up = false;
+    keys.down = false;
   });
 
   ui.playBtn.addEventListener("click", resetGame);
