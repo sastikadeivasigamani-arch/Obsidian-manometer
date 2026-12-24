@@ -79,7 +79,36 @@ body {
 .hud-stats {
   display: flex;
   align-items: center;
-  gap: 18px;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.health-pips {
+  color: #39d98a;
+  letter-spacing: 2px;
+  font-size: 0.9rem !important;
+}
+
+.stat-meter {
+  min-width: 82px;
+}
+
+.meter-track {
+  width: 82px;
+  height: 10px;
+  margin-top: 3px;
+  border-radius: 999px;
+  background: #0d0f15;
+  border: 1px solid #353b4d;
+  overflow: hidden;
+}
+
+.meter-fill {
+  height: 100%;
+  width: 50%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #39d98a, #ffae36);
+  transition: width 0.08s linear, background 0.15s ease;
 }
 
 .stat {

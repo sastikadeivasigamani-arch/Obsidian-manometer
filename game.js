@@ -21,6 +21,11 @@
     score: document.getElementById("scoreValue"),
     best: document.getElementById("bestValue"),
     combo: document.getElementById("comboValue"),
+    health: document.getElementById("healthValue"),
+    pressureMeterFill: document.getElementById("pressureMeterFill"),
+    timer: document.getElementById("timerValue"),
+    level: document.getElementById("levelValue"),
+    bridges: document.getElementById("bridgesValue"),
     pauseBtn: document.getElementById("pauseBtn"),
     statusText: document.getElementById("statusText"),
     overlay: document.getElementById("overlay"),
@@ -172,6 +177,47 @@
     ui.score.textContent = Math.floor(state.score).toLocaleString();
     ui.best.textContent = Math.floor(state.best).toLocaleString();
     ui.combo.textContent = `x${state.combo}`;
+
+    // Health pips (seals)
+    if (ui.health) {
+      const filled = "●".repeat(Math.max(0, state.seals));
+      const empty = "○".repeat(Math.max(0, state.maxSeals - state.seals));
+      ui.health.textContent = filled + empty;
+      ui.health.style.color = state.seals === 1 ? "#ff5c62" : state.seals === 2 ? "#ffae36" : "#39d98a";
+    }
+
+    // Pressure meter bar (tracks highest linked tank pressure)
+    if (ui.pressureMeterFill) {
+      const maxP = Math.max(state.tanks[0].pressure, state.tanks[1].pressure);
+      ui.pressureMeterFill.style.width = `${Math.max(0, Math.min(100, maxP))}%`;
+      if (maxP >= 82) {
+        ui.pressureMeterFill.style.background = "linear-gradient(90deg, #ff7b29, #e84855)";
+      } else if (maxP >= 62) {
+        ui.pressureMeterFill.style.background = "linear-gradient(90deg, #ffae36, #ff7b29)";
+      } else {
+        ui.pressureMeterFill.style.background = "linear-gradient(90deg, #39d98a, #5ef0a8)";
+      }
+    }
+
+    // Elapsed timer MM:SS
+    if (ui.timer) {
+      const totalSec = Math.floor(state.mode === "title" ? 0 : state.elapsed);
+      const mins = String(Math.floor(totalSec / 60)).padStart(2, "0");
+      const secs = String(totalSec % 60).padStart(2, "0");
+      ui.timer.textContent = `${mins}:${secs}`;
+    }
+
+    // Current level (advances every 30s of play)
+    if (ui.level) {
+      const level = state.mode === "title" ? 1 : 1 + Math.floor(state.elapsed / 30);
+      ui.level.textContent = String(level);
+    }
+
+    // Active stable bridges count
+    if (ui.bridges) {
+      ui.bridges.textContent = String(state.bridges.length);
+    }
+
     ui.pauseBtn.disabled = state.mode !== "playing" && state.mode !== "paused";
     ui.pauseBtn.textContent = state.mode === "paused" ? "Resume" : "Pause";
   }
