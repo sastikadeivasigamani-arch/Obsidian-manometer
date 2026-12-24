@@ -682,6 +682,108 @@
     drawShard([[904, 540], [862, 432], [816, 418], [774, 540]], "#12141d", "rgba(180, 200, 235, 0.25)");
   }
 
+  function drawMiniManometer(x, y, radius, value) {
+    // Support bracket
+    ctx.fillStyle = "#1c202c";
+    ctx.fillRect(x - 6, y + radius - 4, 12, 18);
+
+    // Brass rim
+    ctx.beginPath();
+    ctx.arc(x, y, radius + 5, 0, Math.PI * 2);
+    ctx.fillStyle = "#b8873d";
+    ctx.fill();
+    ctx.strokeStyle = "#4d3512";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Dark obsidian face
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fillStyle = "#10121a";
+    ctx.fill();
+
+    // Safe / danger mini arcs
+    const miniAngle = (v) => START_ANGLE + (Math.max(0, Math.min(100, v)) / 100) * ANGLE_SPAN;
+    ctx.lineWidth = 4;
+    ctx.lineCap = "round";
+    ctx.strokeStyle = "rgba(57, 217, 138, 0.7)";
+    ctx.beginPath();
+    ctx.arc(x, y, radius - 6, miniAngle(30), miniAngle(70));
+    ctx.stroke();
+
+    ctx.strokeStyle = "rgba(232, 72, 85, 0.7)";
+    ctx.beginPath();
+    ctx.arc(x, y, radius - 6, miniAngle(82), miniAngle(100));
+    ctx.stroke();
+
+    // Mini needle
+    const na = miniAngle(value);
+    ctx.strokeStyle = "#ffae36";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + Math.cos(na) * (radius - 7), y + Math.sin(na) * (radius - 7));
+    ctx.stroke();
+
+    // Center pin
+    ctx.beginPath();
+    ctx.arc(x, y, 3, 0, Math.PI * 2);
+    ctx.fillStyle = "#f0ca82";
+    ctx.fill();
+  }
+
+  function drawPlatform(x, y, w, h, withTruss = true) {
+    // Diagonal support struts underneath
+    if (withTruss) {
+      ctx.strokeStyle = "#2b3040";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(x + 12, y + h);
+      ctx.lineTo(x + 12, LOGICAL_HEIGHT - 44);
+      ctx.moveTo(x + w - 12, y + h);
+      ctx.lineTo(x + w - 12, LOGICAL_HEIGHT - 44);
+      ctx.moveTo(x + 12, y + h);
+      ctx.lineTo(x + Math.min(w - 12, 58), y + h + 46);
+      ctx.moveTo(x + w - 12, y + h);
+      ctx.lineTo(x + Math.max(12, w - 58), y + h + 46);
+      ctx.stroke();
+    }
+
+    // Steel deck
+    const grad = ctx.createLinearGradient(0, y, 0, y + h);
+    grad.addColorStop(0, "#3a4054");
+    grad.addColorStop(0.5, "#1f2330");
+    grad.addColorStop(1, "#12141d");
+    ctx.fillStyle = grad;
+    ctx.fillRect(x, y, w, h);
+
+    // Subtle brass safety edge
+    ctx.fillStyle = "rgba(212, 164, 89, 0.55)";
+    ctx.fillRect(x, y, w, 2.5);
+
+    ctx.strokeStyle = "#4d556e";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(x, y, w, h);
+
+    // Rivets
+    ctx.fillStyle = "#c99b4e";
+    for (let rx = x + 10; rx < x + w - 6; rx += 22) {
+      ctx.beginPath();
+      ctx.arc(rx, y + h / 2 + 1, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawPlatforms() {
+    // Upper flanking maintenance catwalks
+    drawPlatform(32, 198, 170, 12, false);
+    drawPlatform(LOGICAL_WIDTH - 202, 198, 170, 12, false);
+
+    // Mid-level side work platforms
+    drawPlatform(14, 342, 224, 14, true);
+    drawPlatform(LOGICAL_WIDTH - 238, 342, 224, 14, true);
+  }
+
   function drawConduits() {
     const pipeY = DIAL_CENTER_Y;
     const pipeH = 38;
@@ -713,32 +815,61 @@
     ctx.restore();
 
     // Left & right pipes connecting industrial tanks to manometer
-    const drawPipe = (x1, x2) => {
-      const grad = ctx.createLinearGradient(0, pipeY - pipeH / 2, 0, pipeY + pipeH / 2);
+    const drawPipe = (x1, x2, yPos = pipeY, thickness = pipeH) => {
+      const grad = ctx.createLinearGradient(0, yPos - thickness / 2, 0, yPos + thickness / 2);
       grad.addColorStop(0, "#35394a");
       grad.addColorStop(0.5, "#191c26");
       grad.addColorStop(1, "#0d0f15");
       ctx.fillStyle = grad;
-      ctx.fillRect(x1, pipeY - pipeH / 2, x2 - x1, pipeH);
+      ctx.fillRect(x1, yPos - thickness / 2, x2 - x1, thickness);
 
-      ctx.strokeStyle = `rgba(255, 106, 43, ${glowStrength})`;
-      ctx.lineWidth = 4.5;
+      // Animated molten flow dashes inside pipe
+      ctx.save();
+      ctx.strokeStyle = `rgba(255, 118, 42, ${glowStrength})`;
+      ctx.lineWidth = Math.max(3, thickness * 0.14);
+      ctx.setLineDash([18, 14]);
+      ctx.lineDashOffset = -state.elapsed * (state.surgeActive > 0 ? 110 : 48);
       ctx.beginPath();
-      ctx.moveTo(x1, pipeY);
-      ctx.lineTo(x2, pipeY);
+      ctx.moveTo(x1, yPos);
+      ctx.lineTo(x2, yPos);
       ctx.stroke();
+      ctx.restore();
 
       ctx.strokeStyle = "#525970";
       ctx.lineWidth = 2;
-      ctx.strokeRect(x1, pipeY - pipeH / 2, x2 - x1, pipeH);
+      ctx.strokeRect(x1, yPos - thickness / 2, x2 - x1, thickness);
+
+      // Brass pipe flanges at ends
+      ctx.fillStyle = "#b5853b";
+      ctx.fillRect(x1 - 3, yPos - thickness / 2 - 3, 7, thickness + 6);
+      ctx.fillRect(x2 - 4, yPos - thickness / 2 - 3, 7, thickness + 6);
     };
 
+    // Upper cross-link pipes into top side of manometer chamber
+    drawPipe(126, DIAL_CENTER_X - DIAL_RADIUS + 24, 184, 18);
+    drawPipe(DIAL_CENTER_X + DIAL_RADIUS - 24, LOGICAL_WIDTH - 126, 184, 18);
+
+    // Main horizontal conduits
     drawPipe(145, DIAL_CENTER_X - DIAL_RADIUS + 6);
     drawPipe(DIAL_CENTER_X + DIAL_RADIUS - 6, LOGICAL_WIDTH - 145);
 
-    // Flanking industrial pressure tanks
+    // Lower return pipes linking tanks across the floor
+    drawPipe(172, LOGICAL_WIDTH - 172, beamY - 12, 14);
+
+    // Platforms behind/beside tanks
+    drawPlatforms();
+
+    // Flanking industrial pressure tanks (main pair)
     drawIndustrialTank(86, 155, 86, 290, state.pressure / 100);
     drawIndustrialTank(LOGICAL_WIDTH - 172, 155, 86, 290, state.pressure / 100);
+
+    // Secondary compact auxiliary tanks near outer edges
+    drawIndustrialTank(26, 250, 48, 178, Math.min(1, state.pressure / 100 + 0.08));
+    drawIndustrialTank(LOGICAL_WIDTH - 74, 250, 48, 178, Math.max(0, state.pressure / 100 - 0.06));
+
+    // Secondary mini manometer machines mounted on upper side catwalks
+    drawMiniManometer(210, 172, 24, Math.min(100, state.pressure + Math.sin(state.elapsed * 3) * 4));
+    drawMiniManometer(LOGICAL_WIDTH - 210, 172, 24, Math.max(0, state.pressure - Math.cos(state.elapsed * 3) * 4));
 
     // Top relief valve chimney
     const vx = DIAL_CENTER_X;
