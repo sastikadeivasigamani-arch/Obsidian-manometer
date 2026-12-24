@@ -62,6 +62,15 @@
     venting: false,
     shake: 0,
     particles: [],
+    // Vitric-edge U-tube manometer (left & right liquid columns, 0..100)
+    manometer: {
+      left: 50,
+      right: 50,
+      leftVel: 0,
+      rightVel: 0,
+      ventLeft: false,
+      ventRight: false,
+    },
     player: {
       x: DIAL_CENTER_X,
       y: DIAL_CENTER_Y + DIAL_RADIUS + 4,
@@ -160,6 +169,12 @@
     state.venting = false;
     state.shake = 0;
     state.particles = [];
+    state.manometer.left = 52;
+    state.manometer.right = 48;
+    state.manometer.leftVel = 0;
+    state.manometer.rightVel = 0;
+    state.manometer.ventLeft = false;
+    state.manometer.ventRight = false;
     state.player.x = DIAL_CENTER_X;
     state.player.y = DIAL_CENTER_Y + DIAL_RADIUS + 4;
     state.player.vx = 0;
@@ -302,12 +317,43 @@
     }
   }
 
+  function updateManometer(dt) {
+    const m = state.manometer;
+    const diff = m.left - m.right; // positive = left higher than right
+
+    // Natural hydrostatic coupling: pressure difference tries to equalize slowly
+    const coupling = diff * 0.45;
+    // Slight volcanic drift driven by main chamber surge
+    const surgeBias = state.surgeActive > 0 ? Math.sin(state.elapsed * 2.3) * 18 : 0;
+
+    // Player interaction: Q vents left arm, E vents right arm
+    // Or venting near either arm with Space/Click bleeds that arm faster
+    const leftArmX = DIAL_CENTER_X - 232;
+    const rightArmX = DIAL_CENTER_X + 232;
+    const nearLeft = Math.abs(state.player.x - leftArmX) < 75;
+    const nearRight = Math.abs(state.player.x - rightArmX) < 75;
+
+    const bleedLeft = m.ventLeft || (state.venting && nearLeft);
+    const bleedRight = m.ventRight || (state.venting && nearRight);
+
+    const targetLeftVel = -coupling + 4.5 + surgeBias + (bleedLeft ? -34 : 0);
+    const targetRightVel = coupling + 4.5 - surgeBias + (bleedRight ? -34 : 0);
+
+    m.leftVel += (targetLeftVel - m.leftVel) * Math.min(1, dt * 6);
+    m.rightVel += (targetRightVel - m.rightVel) * Math.min(1, dt * 6);
+
+    m.left = Math.max(5, Math.min(98, m.left + m.leftVel * dt));
+    m.right = Math.max(5, Math.min(98, m.right + m.rightVel * dt));
+  }
+
   function updateGame(dt) {
     if (state.mode !== "playing") {
       if (state.mode === "title") {
         // Keep volcanic background & embers animated on the main menu
         state.elapsed += dt;
         state.pressure = 50 + Math.sin(state.elapsed * 0.9) * 14;
+        state.manometer.left = 50 + Math.sin(state.elapsed * 1.1) * 16;
+        state.manometer.right = 50 - Math.sin(state.elapsed * 1.1) * 16;
         if (Math.random() < 0.16) {
           spawnEmberParticle(Math.random() < 0.5);
         }
@@ -318,6 +364,7 @@
 
     state.elapsed += dt;
     updatePlayer(dt);
+    updateManometer(dt);
     if (state.invulnTimer > 0) state.invulnTimer -= dt;
     if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 28);
 
@@ -1184,6 +1231,157 @@
     ctx.restore();
   }
 
+  function drawVitricManometer() {
+    const m = state.manometer;
+    const leftX = DIAL_CENTER_X - 232;
+    const rightX = DIAL_CENTER_X + 232;
+    const topY = 178;
+    const bottomY = 446;
+    const tubeW = 28;
+    const colH = bottomY - topY - 26;
+
+    const levelToY = (lvl) => bottomY - 18 - (Math.max(0, Math.min(100, lvl)) / 100) * colH;
+    const leftY = levelToY(m.left);
+    const rightY = levelToY(m.right);
+    const delta = Math.abs(m.left - m.right);
+    const deltaColor = delta < 12 ? "#39d98a" : delta < 30 ? "#ffae36" : "#e84855";
+
+    ctx.save();
+
+    // U-shaped transparent glass tube outer path
+    const drawUTubePath = () => {
+      ctx.beginPath();
+      ctx.moveTo(leftX, topY);
+      ctx.lineTo(leftX, bottomY - 24);
+      ctx.quadraticCurveTo(leftX, bottomY + 14, leftX + 42, bottomY + 14);
+      ctx.lineTo(rightX - 42, bottomY + 14);
+      ctx.quadraticCurveTo(rightX, bottomY + 14, rightX, bottomY - 24);
+      ctx.lineTo(rightX, topY);
+    };
+
+    // Glass tube dark interior backing
+    drawUTubePath();
+    ctx.strokeStyle = "rgba(10, 14, 22, 0.72)";
+    ctx.lineWidth = tubeW + 4;
+    ctx.lineCap = "round";
+    ctx.stroke();
+
+    // Liquid inside bottom U-bend
+    ctx.beginPath();
+    ctx.moveTo(leftX, Math.max(leftY, bottomY - 24));
+    ctx.lineTo(leftX, bottomY - 24);
+    ctx.quadraticCurveTo(leftX, bottomY + 14, leftX + 42, bottomY + 14);
+    ctx.lineTo(rightX - 42, bottomY + 14);
+    ctx.quadraticCurveTo(rightX, bottomY + 14, rightX, bottomY - 24);
+    ctx.lineTo(rightX, Math.max(rightY, bottomY - 24));
+    ctx.strokeStyle = "rgba(255, 98, 32, 0.82)";
+    ctx.lineWidth = tubeW - 8;
+    ctx.lineCap = "butt";
+    ctx.stroke();
+
+    // Left liquid column
+    const drawColumn = (x, topLevelY) => {
+      const h = Math.max(6, bottomY - 20 - topLevelY);
+      const colGrad = ctx.createLinearGradient(0, topLevelY, 0, bottomY - 18);
+      colGrad.addColorStop(0, "#ffe184");
+      colGrad.addColorStop(0.22, "#ff7b29");
+      colGrad.addColorStop(1, "#a81f0e");
+      ctx.fillStyle = colGrad;
+      ctx.shadowColor = "rgba(255, 118, 42, 0.55)";
+      ctx.shadowBlur = 10;
+      ctx.fillRect(x - (tubeW - 8) / 2, topLevelY, tubeW - 8, h);
+      ctx.shadowBlur = 0;
+
+      // Glowing meniscus cap
+      ctx.fillStyle = "#fff1b8";
+      ctx.fillRect(x - (tubeW - 8) / 2, topLevelY - 1.5, tubeW - 8, 3.5);
+    };
+
+    drawColumn(leftX, leftY);
+    drawColumn(rightX, rightY);
+
+    // Transparent vitric glass rim & specular reflection
+    drawUTubePath();
+    ctx.strokeStyle = "rgba(180, 224, 255, 0.42)";
+    ctx.lineWidth = tubeW;
+    ctx.lineCap = "round";
+    ctx.stroke();
+
+    drawUTubePath();
+    ctx.strokeStyle = "rgba(220, 242, 255, 0.72)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Graduated scale ticks on both arms
+    ctx.strokeStyle = "rgba(240, 202, 130, 0.75)";
+    ctx.lineWidth = 1.5;
+    for (let i = 0; i <= 10; i++) {
+      const ty = bottomY - 18 - (i / 10) * colH;
+      const len = i % 2 === 0 ? 10 : 5;
+      ctx.beginPath();
+      ctx.moveTo(leftX - tubeW / 2 - len - 2, ty);
+      ctx.lineTo(leftX - tubeW / 2 - 2, ty);
+      ctx.moveTo(rightX + tubeW / 2 + 2, ty);
+      ctx.lineTo(rightX + tubeW / 2 + len + 2, ty);
+      ctx.stroke();
+    }
+
+    // Visual pressure difference connector & ΔP badge
+    ctx.save();
+    ctx.strokeStyle = deltaColor;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 5]);
+    ctx.beginPath();
+    ctx.moveTo(leftX + tubeW / 2 + 4, leftY);
+    ctx.lineTo(rightX - tubeW / 2 - 4, rightY);
+    ctx.stroke();
+    ctx.restore();
+
+    // Brass top valve caps (interactive indicators)
+    const drawValveCap = (x, label, value, active, keyHint) => {
+      ctx.fillStyle = active ? "#39d98a" : "#9c7232";
+      ctx.beginPath();
+      ctx.roundRect(x - 18, topY - 12, 36, 12, 4);
+      ctx.fill();
+      ctx.strokeStyle = "#f0ca82";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.fillStyle = "#eef0f4";
+      ctx.font = "700 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(`${Math.round(value)}`, x, topY - 22);
+
+      ctx.fillStyle = "rgba(180, 190, 210, 0.9)";
+      ctx.font = "600 10px Segoe UI, system-ui, sans-serif";
+      ctx.fillText(`${label} [${keyHint}]`, x, topY - 36);
+    };
+
+    drawValveCap(leftX, "L-COL", m.left, m.ventLeft, "Q");
+    drawValveCap(rightX, "R-COL", m.right, m.ventRight, "E");
+
+    // ΔP readout pill at bottom bend
+    const pillW = 112;
+    const pillH = 24;
+    const pillX = DIAL_CENTER_X - pillW / 2;
+    const pillY = bottomY + 2;
+    ctx.fillStyle = "#10121a";
+    ctx.strokeStyle = deltaColor;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(pillX, pillY, pillW, pillH, 12);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = deltaColor;
+    ctx.font = "700 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(`ΔP ${Math.round(delta)} BAR`, DIAL_CENTER_X, pillY + pillH / 2 + 0.5);
+
+    ctx.restore();
+  }
+
   function render() {
     ctx.save();
     if (state.shake > 0) {
@@ -1196,6 +1394,7 @@
     drawConduits();
     drawParticles();
     drawDial();
+    drawVitricManometer();
     drawSeals();
     drawPlayer();
     drawForegroundRocks();
@@ -1238,6 +1437,10 @@
     } else if (event.code === "ArrowDown" || event.code === "KeyS") {
       event.preventDefault();
       keys.down = true;
+    } else if (event.code === "KeyQ") {
+      state.manometer.ventLeft = true;
+    } else if (event.code === "KeyE") {
+      state.manometer.ventRight = true;
     } else if (event.code === "Space") {
       event.preventDefault();
       if (state.mode === "title" || state.mode === "gameover") {
@@ -1261,6 +1464,10 @@
       keys.up = false;
     } else if (event.code === "ArrowDown" || event.code === "KeyS") {
       keys.down = false;
+    } else if (event.code === "KeyQ") {
+      state.manometer.ventLeft = false;
+    } else if (event.code === "KeyE") {
+      state.manometer.ventRight = false;
     } else if (event.code === "Space") {
       setVenting(false);
     }
@@ -1276,6 +1483,8 @@
 
   window.addEventListener("blur", () => {
     state.venting = false;
+    state.manometer.ventLeft = false;
+    state.manometer.ventRight = false;
     keys.left = false;
     keys.right = false;
     keys.up = false;
