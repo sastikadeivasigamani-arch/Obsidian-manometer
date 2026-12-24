@@ -82,6 +82,8 @@
       { id: 4, x: LOGICAL_WIDTH - 140, y: 318, size: 32, polarity: -1 },
     ],
     carriedBlock: null,
+    bridges: [],
+    lastSoundTime: 0,
     player: {
       x: DIAL_CENTER_X,
       y: DIAL_CENTER_Y + DIAL_RADIUS + 4,
@@ -198,6 +200,7 @@
     state.player.walkCycle = 0;
     state.player.moving = false;
     state.carriedBlock = null;
+    state.bridges = [];
     state.blocks = [
       { id: 1, x: 140, y: 318, size: 32, polarity: 1 },
       { id: 2, x: 196, y: 318, size: 32, polarity: -1 },
@@ -443,6 +446,80 @@
     }
   }
 
+  // Lightweight Web Audio API feedback (no external files)
+  let audioCtx = null;
+  function playTone(freq, type, duration, volume = 0.08) {
+    try {
+      if (!audioCtx) {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextClass) return;
+        audioCtx = new AudioContextClass();
+      }
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      gain.gain.setValueAtTime(volume, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + duration);
+    } catch {
+      // Ignore audio errors if blocked
+    }
+  }
+
+  function updateBridges() {
+    const newBridges = [];
+    const prevKeys = new Set(state.bridges.map((br) => `${br.a.id}-${br.b.id}`));
+    const PAIR_DIST = 115;
+    const REPEL_DIST = 82;
+
+    for (let i = 0; i < state.blocks.length; i++) {
+      for (let j = i + 1; j < state.blocks.length; j++) {
+        const a = state.blocks[i];
+        const b = state.blocks[j];
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const dist = Math.hypot(dx, dy);
+
+        if (a.polarity !== b.polarity) {
+          // Opposite polarity: form stable bridge when within range
+          if (dist <= PAIR_DIST) {
+            newBridges.push({ a, b, dist });
+            const key = `${a.id}-${b.id}`;
+            if (!prevKeys.has(key)) {
+              state.score += 35 * state.combo;
+              playTone(587.33, "triangle", 0.22, 0.09); // D5 chime
+              setTimeout(() => playTone(880, "sine", 0.28, 0.08), 80); // A5 chime
+            }
+          }
+        } else if (dist > 0.001 && dist < REPEL_DIST) {
+          // Same polarity: repel and prevent stable bridge
+          const force = (REPEL_DIST - dist) * 0.28;
+          const nx = dx / dist;
+          const ny = dy / dist;
+          if (state.carriedBlock !== a) {
+            a.x = Math.max(40, Math.min(LOGICAL_WIDTH - 40, a.x - nx * force));
+            a.y = Math.max(82, Math.min(LOGICAL_HEIGHT - 74, a.y - ny * force));
+          }
+          if (state.carriedBlock !== b) {
+            b.x = Math.max(40, Math.min(LOGICAL_WIDTH - 40, b.x + nx * force));
+            b.y = Math.max(82, Math.min(LOGICAL_HEIGHT - 74, b.y + ny * force));
+          }
+          if (state.elapsed - state.lastSoundTime > 0.35) {
+            state.lastSoundTime = state.elapsed;
+            playTone(135, "sawtooth", 0.14, 0.05); // Low repel buzz
+          }
+        }
+      }
+    }
+
+    state.bridges = newBridges;
+  }
+
   function updateGame(dt) {
     if (state.mode !== "playing") {
       if (state.mode === "title") {
@@ -462,6 +539,7 @@
     state.elapsed += dt;
     updatePlayer(dt);
     updateBlocks(dt);
+    updateBridges();
     updateManometer(dt);
     if (state.invulnTimer > 0) state.invulnTimer -= dt;
     if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 28);
@@ -1517,6 +1595,53 @@
     ctx.restore();
   }
 
+  function drawBridges() {
+    for (const br of state.bridges) {
+      const { a, b } = br;
+      const mx = (a.x + b.x) / 2;
+      const my = (a.y + b.y) / 2;
+
+      ctx.save();
+      // Glowing stable bridge beam
+      ctx.strokeStyle = "rgba(57, 217, 138, 0.45)";
+      ctx.lineWidth = 10;
+      ctx.shadowColor = "rgba(57, 217, 138, 0.9)";
+      ctx.shadowBlur = 16;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+
+      // Core plasma filament
+      ctx.strokeStyle = "#e6fff3";
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([8, 6]);
+      ctx.lineDashOffset = -state.elapsed * 32;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.shadowBlur = 0;
+
+      // Stable midpoint badge
+      ctx.fillStyle = "#101618";
+      ctx.strokeStyle = "#39d98a";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(mx - 24, my - 9, 48, 18, 9);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#5ef0a8";
+      ctx.font = "700 8px Segoe UI, system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("STABLE", mx, my + 0.5);
+      ctx.restore();
+    }
+  }
+
   function drawBlocks() {
     const p = state.player;
     for (const b of state.blocks) {
@@ -1596,6 +1721,7 @@
     drawDial();
     drawVitricManometer();
     drawSeals();
+    drawBridges();
     drawBlocks();
     drawPlayer();
     drawForegroundRocks();
