@@ -70,6 +70,10 @@
       rightVel: 0,
       ventLeft: false,
       ventRight: false,
+      eqHold: 0,
+      eqFeedback: 0,
+      isEqualized: false,
+      isDanger: false,
     },
     player: {
       x: DIAL_CENTER_X,
@@ -175,6 +179,10 @@
     state.manometer.rightVel = 0;
     state.manometer.ventLeft = false;
     state.manometer.ventRight = false;
+    state.manometer.eqHold = 0;
+    state.manometer.eqFeedback = 0;
+    state.manometer.isEqualized = false;
+    state.manometer.isDanger = false;
     state.player.x = DIAL_CENTER_X;
     state.player.y = DIAL_CENTER_Y + DIAL_RADIUS + 4;
     state.player.vx = 0;
@@ -344,6 +352,31 @@
 
     m.left = Math.max(5, Math.min(98, m.left + m.leftVel * dt));
     m.right = Math.max(5, Math.min(98, m.right + m.rightVel * dt));
+
+    // Equalization & danger feedback
+    const absDiff = Math.abs(m.left - m.right);
+    m.isEqualized = absDiff <= 6;
+    m.isDanger = absDiff >= 28;
+
+    if (m.eqFeedback > 0) {
+      m.eqFeedback = Math.max(0, m.eqFeedback - dt);
+    }
+
+    if (m.isEqualized) {
+      m.eqHold += dt;
+      state.score += dt * 10 * state.combo;
+      if (m.eqHold >= 1.2) {
+        m.eqHold = 0;
+        m.eqFeedback = 1.1;
+        state.score += 50 * state.combo;
+      }
+    } else {
+      m.eqHold = Math.max(0, m.eqHold - dt * 1.5);
+    }
+
+    if (m.isDanger) {
+      state.shake = Math.max(state.shake, 2.5);
+    }
   }
 
   function updateGame(dt) {
@@ -1302,10 +1335,22 @@
 
     // Transparent vitric glass rim & specular reflection
     drawUTubePath();
-    ctx.strokeStyle = "rgba(180, 224, 255, 0.42)";
+    if (m.isEqualized || m.eqFeedback > 0) {
+      ctx.shadowColor = "rgba(57, 217, 138, 0.9)";
+      ctx.shadowBlur = 22;
+      ctx.strokeStyle = "rgba(94, 240, 168, 0.85)";
+    } else if (m.isDanger) {
+      const warnAlpha = 0.55 + Math.sin(state.elapsed * 18) * 0.35;
+      ctx.shadowColor = "rgba(232, 72, 85, 0.9)";
+      ctx.shadowBlur = 22;
+      ctx.strokeStyle = `rgba(255, 88, 98, ${warnAlpha})`;
+    } else {
+      ctx.strokeStyle = "rgba(180, 224, 255, 0.42)";
+    }
     ctx.lineWidth = tubeW;
     ctx.lineCap = "round";
     ctx.stroke();
+    ctx.shadowBlur = 0;
 
     drawUTubePath();
     ctx.strokeStyle = "rgba(220, 242, 255, 0.72)";
@@ -1378,6 +1423,31 @@
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(`ΔP ${Math.round(delta)} BAR`, DIAL_CENTER_X, pillY + pillH / 2 + 0.5);
+
+    // Status feedback banner (Equalized success or Dangerous imbalance warning)
+    if (m.eqFeedback > 0 || m.isEqualized) {
+      const alpha = m.eqFeedback > 0 ? Math.min(1, m.eqFeedback * 1.6) : 0.92;
+      ctx.fillStyle = `rgba(57, 217, 138, ${alpha})`;
+      ctx.font = "700 13px Segoe UI, system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.shadowColor = "rgba(57, 217, 138, 0.75)";
+      ctx.shadowBlur = 12;
+      ctx.fillText(
+        m.eqFeedback > 0 ? "PRESSURE EQUALIZED! +BONUS" : "BALANCED — HOLD STEADY",
+        DIAL_CENTER_X,
+        bottomY + 34
+      );
+      ctx.shadowBlur = 0;
+    } else if (m.isDanger && state.mode === "playing") {
+      const pulse = 0.65 + Math.sin(state.elapsed * 16) * 0.35;
+      ctx.fillStyle = `rgba(255, 92, 98, ${pulse})`;
+      ctx.font = "700 13px Segoe UI, system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.shadowColor = "rgba(232, 72, 85, 0.85)";
+      ctx.shadowBlur = 14;
+      ctx.fillText("⚠ DANGER: IMBALANCE — USE [Q] / [E]", DIAL_CENTER_X, bottomY + 34);
+      ctx.shadowBlur = 0;
+    }
 
     ctx.restore();
   }
@@ -1485,6 +1555,10 @@
     state.venting = false;
     state.manometer.ventLeft = false;
     state.manometer.ventRight = false;
+    state.manometer.eqHold = 0;
+    state.manometer.eqFeedback = 0;
+    state.manometer.isEqualized = false;
+    state.manometer.isDanger = false;
     keys.left = false;
     keys.right = false;
     keys.up = false;
